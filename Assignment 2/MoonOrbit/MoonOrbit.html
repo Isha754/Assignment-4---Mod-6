@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <script id="vertex-shader1" type="x-shader/x-vertex">
+        #version 300 es
+        precision highp float;
+        precision highp int;
+
+        in vec4 vPosition;
+
+        uniform mat4 pmvMatrixFromLight;
+
+        void main()
+        {
+            gl_Position = pmvMatrixFromLight * vPosition;
+        }
+    </script>
+
+    <script id="fragment-shader1" type="x-shader/x-fragment">
+        #version 300 es
+        precision highp float;
+        precision highp int;
+
+        out vec4 fragmentColor;
+
+        void main() {
+            fragmentColor = vec4(gl_FragCoord.z, 0.0, 0.0, 0.0);
+        }
+    </script>
+
+    <script id="vertex-shader2" type="x-shader/x-vertex">
+        #version 300 es
+        precision highp float;
+        precision highp int;
+
+        in vec4 vPosition;
+        in vec3 vNormal;
+        in vec2 vTexCoord;
+        out vec4 fColor;
+        out vec2 fTexCoord;
+        out vec4 fPositionFromLight;
+        out float normShadowVal;
+
+        uniform mat4 modelViewMatrix;
+        uniform mat4 projectionMatrix;
+        uniform vec4 ambientProduct, diffuseProduct, specularProduct;
+        uniform vec4 lightPosition;
+        uniform mat4 pmvMatrixFromLight;
+        uniform float shininess;
+
+        void main()
+        {
+            vec3 pos = -(modelViewMatrix * vPosition).xyz;
+
+            vec3 light = lightPosition.xyz;
+            vec3 L = normalize(light - pos);
+
+            vec3 E = normalize(-pos);
+            vec3 H = normalize(L + E);
+
+            vec4 NN = vec4(vNormal, 0.0);
+            vec3 N = normalize((modelViewMatrix * NN).xyz);
+
+            vec4 ambient = ambientProduct;
+
+            float Kd = max(dot(L, N), 0.0);
+            vec4 diffuse = Kd * diffuseProduct;
+
+            float Ks = pow(max(dot(N, H), 0.0), shininess);
+            vec4 specular = Ks * specularProduct;
+
+            if (dot(L, N) < 0.0) {
+                specular = vec4(0.0, 0.0, 0.0, 1.0);
+            }
+
+            gl_Position = projectionMatrix * modelViewMatrix * vPosition;
+            fColor = ambient + diffuse + specular;
+            fColor.a = 1.0;
+            fTexCoord = vTexCoord;
+            fPositionFromLight = pmvMatrixFromLight * vPosition;
+            normShadowVal = specular.a;
+        }
+    </script>
+
+    <script id="fragment-shader2" type="x-shader/x-fragment">
+        #version 300 es
+        precision highp float;
+        precision highp int;
+
+        in vec4 fColor;
+        in vec2 fTexCoord;
+        in vec4 fPositionFromLight;
+        in float normShadowVal;
+        out vec4 fragmentColor;
+
+        uniform sampler2D shadowTexture;
+        uniform sampler2D sampTexture;
+        uniform bool drawShadow;
+
+        void main()
+        {
+            vec3 shadowCoord = (fPositionFromLight.xyz / fPositionFromLight.w) / 2.0 + 0.5;
+            vec4 rgbaDepth = texture(shadowTexture, shadowCoord.xy);
+            float depth = rgbaDepth.r;
+
+            float visibility = (drawShadow && shadowCoord.z > depth + 0.005 &&
+                                             normShadowVal < 0.01) ? 0.3 : 1.0;
+
+            fragmentColor = vec4(fColor.rgb * visibility, fColor.a) * texture(sampTexture, fTexCoord);
+        }
+    </script>
+
+    <script type="text/javascript" src="Common/webgl-utils.js"></script>
+    <script type="text/javascript" src="Common/initShaders.js"></script>
+    <script type="text/javascript" src="Common/MV.js"></script>
+    <script type="text/javascript" src="MoonOrbit.js"></script>
+</head>
+
+<body>
+    <canvas id="gl-canvas" width="512" height="512">
+        Oops ... your browser doesn't support the HTML5 canvas element
+    </canvas>
+
+    <img id="earthImage" src="images/earth.png" hidden />
+    <img id="moonImage" src="images/moon.png" hidden />
+
+</body>
+</html>
